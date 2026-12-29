@@ -1,6 +1,5 @@
 import streamlit as st
 import pandas as pd
-import random
 from datetime import datetime, timedelta
 
 # Optional Gemini integration (falls back gracefully to smart simulated responses)
@@ -40,16 +39,15 @@ st.markdown("""
         margin-bottom: 0.8rem;
         color: #1F2937;
     }
-    .metric-badge {
-        display: inline-block;
-        padding: 0.2rem 0.6rem;
-        border-radius: 999px;
-        font-size: 0.78rem;
-        font-weight: 600;
+    .arch-box {
+        background-color: #F8FAFC;
+        border: 1px solid #CBD5E1;
+        border-top: 4px solid #334155;
+        padding: 1rem;
+        border-radius: 8px;
+        margin-bottom: 0.8rem;
+        color: #0F172A;
     }
-    .badge-low { background: #DCFCE7; color: #166534; }
-    .badge-med { background: #FEF9C3; color: #854D0E; }
-    .badge-high { background: #FEE2E2; color: #991B1B; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -72,7 +70,31 @@ def generate_ai_text(prompt: str, fallback: str) -> str:
     return fallback
 
 # ---------------------------------------------------------------------------
-# Static Data Grounded in Miniatur Wunderland Sections
+# Helper: 15-Minute Day/Night Cycle Sync Calculator
+# ---------------------------------------------------------------------------
+def get_day_night_state():
+    now = datetime.now()
+    cycle_seconds = 15 * 60  # 15-minute Wunderland cycle
+    elapsed = (now.minute % 15) * 60 + now.second
+    progress = elapsed / cycle_seconds
+
+    if progress < 0.45:
+        phase_en, phase_de, icon = "Daylight", "Tageslicht", "☀️"
+        mins_to_night = round(((0.70 - progress) * cycle_seconds) / 60, 1)
+    elif progress < 0.70:
+        phase_en, phase_de, icon = "Dusk (Golden Hour)", "Abenddämmerung", "🌅"
+        mins_to_night = round(((0.70 - progress) * cycle_seconds) / 60, 1)
+    elif progress < 0.90:
+        phase_en, phase_de, icon = "Night Mode (385k LEDs ON)", "Nachtmodus (385k LEDs AN)", "🌙"
+        mins_to_night = 0.0
+    else:
+        phase_en, phase_de, icon = "Dawn", "Morgendämmerung", "🌄"
+        mins_to_night = round((((1.0 - progress) + 0.70) * cycle_seconds) / 60, 1)
+
+    return phase_en, phase_de, icon, progress, mins_to_night
+
+# ---------------------------------------------------------------------------
+# Static Data Grounded in Miniatur Wunderland Sections & Push Buttons
 # ---------------------------------------------------------------------------
 SECTIONS = {
     "Knuffingen Airport": {
@@ -84,8 +106,8 @@ SECTIONS = {
         "fact_de": "Mit 1.000 m Gleislänge, 52 Flugzeugen, ~500 Flügen/Tag, 2.465 LEDs und über 50.000 Programmzeilen für realistische Starts.",
         "button_en": "Trigger Runway Emergency Fire Brigade",
         "button_de": "Feuerwehr-Einsatz auf der Startbahn auslösen",
-        "dispatch_en": "KNUFFINGEN TOWER → UNIT 4: Attention all units, miniature luggage cart escaped near Gate B2. Deploy flashing beacons and escort back before next takeoff!",
-        "dispatch_de": "TOWER KNUFFINGEN → EINHEIT 4: Achtung, ein Miniatur-Gepäckwagen hat sich bei Gate B2 selbstständig gemacht. Blaulicht an und sofort zurückbegleiten!",
+        "dispatch_en": "KNUFFINGEN TOWER → UNIT 4: Miniature luggage cart escaped near Gate B2. Deploy flashing beacons and escort back before next takeoff!",
+        "dispatch_de": "TOWER KNUFFINGEN → EINHEIT 4: Ein Miniatur-Gepäckwagen hat sich bei Gate B2 selbstständig gemacht. Blaulicht an und sofort zurückbegleiten!",
     },
     "Knuffingen": {
         "area": "120 m²",
@@ -149,9 +171,20 @@ SECTIONS = {
     },
 }
 
+PUSH_BUTTON_DATA = pd.DataFrame([
+    {"Button": "Airport Fire Brigade", "Section": "Knuffingen Airport", "Presses Today": 1240, "Health": "Inspect Soon"},
+    {"Button": "Chocolate Factory", "Section": "Switzerland", "Presses Today": 980, "Health": "Good"},
+    {"Button": "F1 Race Start", "Section": "Monaco & Provence", "Presses Today": 860, "Health": "Good"},
+    {"Button": "Elbphilharmonie Stage", "Section": "Hamburg", "Presses Today": 615, "Health": "Good"},
+    {"Button": "Wind Turbine Repair", "Section": "Knuffingen", "Presses Today": 92, "Health": "Hidden Gem"},
+    {"Button": "Atacama Rain Sensor", "Section": "Rainforest & Atacama", "Presses Today": 48, "Health": "Hidden Gem"},
+])
+
 # ---------------------------------------------------------------------------
-# Sidebar Controls
+# Sidebar Controls & Upgrade #1: Live 15-Minute Day/Night Cycle Sync
 # ---------------------------------------------------------------------------
+phase_en, phase_de, phase_icon, cycle_progress, mins_to_night = get_day_night_state()
+
 with st.sidebar:
     st.markdown("### ⚙️ Settings / Einstellungen")
     lang = st.radio("Language / Sprache", ["English", "Deutsch"], horizontal=True)
@@ -164,31 +197,47 @@ with st.sidebar:
     is_operator = mode in ["Operator Control Room", "Leitstellen-Modus"]
 
     st.divider()
+    st.markdown("### 🌗 Day/Night Cycle Sync" if not is_de else "### 🌗 Tag/Nacht-Zyklus")
+    st.markdown(f"**{phase_icon} {phase_de if is_de else phase_en}**")
+    st.progress(cycle_progress)
+    if mins_to_night > 0:
+        st.caption(
+            f"Next Night Mode in **~{mins_to_night} min** — great time to head to Knuffingen Airport!"
+            if not is_de
+            else f"Nächster Nachtmodus in **~{mins_to_night} Min.** – ideal für den Flughafen!"
+        )
+    else:
+        st.caption(
+            "Night Mode is **ACTIVE** right now! Watch the runways and Elbphilharmonie glow."
+            if not is_de
+            else "Nachtmodus ist **AKTIV**! Jetzt leuchten Startbahn und Elbphilharmonie."
+        )
+
+    st.divider()
     st.caption(
-        "🔌 **Tech Stack Note:** Powered by Python + Streamlit. "
-        "Add `GEMINI_API_KEY` in `.streamlit/secrets.toml` to enable live Gemini 2.5 Flash generation; "
-        "otherwise runs smoothly on built-in Wunderland simulation data."
+        "🔌 Add `GEMINI_API_KEY` in `.streamlit/secrets.toml` to enable live Gemini 2.5 Flash generation; "
+        "otherwise runs smoothly on simulated Wunderland data."
     )
-    st.caption("Built as a live AI digitalization prototype for Miniatur Wunderland Hamburg.")
 
 # ---------------------------------------------------------------------------
 # Header Banner
 # ---------------------------------------------------------------------------
 title = "Miniatur Wunderland — AI Digital Companion" if not is_de else "Miniatur Wunderland — KI-Begleiter & Leitstelle"
 subtitle = (
-    "Unifying visitor storytelling, push-button magic, control-room AI, and smart crowd flow."
+    "Unifying visitor storytelling, push-button magic, control-room AI, smart crowd flow, and architecture."
     if not is_de
-    else "Besucher-Storytelling, Knopfdruck-Aktionen, Leitstellen-KI und intelligente Besucherlenkung vereint."
+    else "Besucher-Storytelling, Knopfdruck-Aktionen, Leitstellen-KI, Besucherlenkung und Systemarchitektur vereint."
 )
 st.markdown(f'<div class="main-header"><h1>🚂 {title}</h1><p>{subtitle}</p></div>', unsafe_allow_html=True)
 
 # ---------------------------------------------------------------------------
-# Main Tabs
+# Main Tabs (4 Tabs)
 # ---------------------------------------------------------------------------
-tab1, tab2, tab3 = st.tabs([
+tab1, tab2, tab3, tab4 = st.tabs([
     "🔍 1. Storyteller & Push-Buttons" if not is_de else "🔍 1. Storyteller & Knopfdruck",
     "🎛️ 2. Mini-Control Room AI" if not is_de else "🎛️ 2. Leitstellen-KI",
     "🗺️ 3. Smart Crowd & Route" if not is_de else "🗺️ 3. Besucherfluss & Route",
+    "🏗️ 4. How This Integrates" if not is_de else "🏗️ 4. System-Integration",
 ])
 
 # ============================= TAB 1: STORYTELLER ===========================
@@ -207,20 +256,33 @@ with tab1:
         )
 
         sec = SECTIONS[section_name]
-        if st.button("✨ Generate Treasure-Hunt Clue" if not is_de else "✨ Such-Tipp generieren", type="primary"):
-            fallback = (
-                f"**{section_name} ({sec['area']})**\n\n"
-                f"• **Spot this:** {sec['clue_de'] if is_de else sec['clue_en']}\n\n"
-                f"• **Behind the scenes:** {sec['fact_de'] if is_de else sec['fact_en']}"
-            )
-            prompt = (
-                f"You are a concise, joyful museum guide inside Miniatur Wunderland Hamburg. "
-                f"Write in {'German' if is_de else 'English'}. Audience style: {persona}. "
-                f"Section: {section_name}. Give 1 playful 30-second treasure-hunt clue based on: "
-                f"{sec['clue_en']} and 1 crisp engineering fact based on: {sec['fact_en']}. "
-                f"Keep it under 80 words so the visitor looks back at the models quickly!"
-            )
-            st.session_state["story_out"] = generate_ai_text(prompt, fallback)
+        bcol1, bcol2 = st.columns(2)
+        with bcol1:
+            if st.button("✨ Generate Clue" if not is_de else "✨ Such-Tipp generieren", type="primary", use_container_width=True):
+                fallback = (
+                    f"**{section_name} ({sec['area']})**\n\n"
+                    f"• **Spot this:** {sec['clue_de'] if is_de else sec['clue_en']}\n\n"
+                    f"• **Behind the scenes:** {sec['fact_de'] if is_de else sec['fact_en']}"
+                )
+                prompt = (
+                    f"You are a concise, joyful museum guide inside Miniatur Wunderland Hamburg. "
+                    f"Write in {'German' if is_de else 'English'}. Audience style: {persona}. "
+                    f"Section: {section_name}. Give 1 playful 30-second treasure-hunt clue based on: "
+                    f"{sec['clue_en']} and 1 crisp engineering fact based on: {sec['fact_en']}. "
+                    f"Keep it under 80 words so the visitor looks back at the models quickly!"
+                )
+                st.session_state["story_out"] = generate_ai_text(prompt, fallback)
+        with bcol2:
+            # Cross-linked to Upgrade #3 (Rarely pressed buttons)
+            if st.button("🕵️ Secret Mission" if not is_de else "🕵️ Geheime Mission", use_container_width=True):
+                rare = PUSH_BUTTON_DATA.sort_values("Presses Today").iloc[0]
+                st.session_state["story_out"] = (
+                    f"**🕵️ {'Secret Push-Button Mission' if not is_de else 'Geheime Knopfdruck-Mission'}:**\n\n"
+                    f"{'Only' if not is_de else 'Erst'} **{rare['Presses Today']}** "
+                    f"{'visitors have pressed the' if not is_de else 'Besucher haben heute den Knopf'} "
+                    f"**{rare['Button']}** ({rare['Section']}) "
+                    f"{'today! Track it down and press it to wake up an overlooked scene.' if not is_de else 'gedrückt! Finde ihn und starte diese seltene Szene.'}"
+                )
 
         if "story_out" in st.session_state:
             st.markdown(f'<div class="card">{st.session_state["story_out"]}</div>', unsafe_allow_html=True)
@@ -254,45 +316,69 @@ with tab2:
         else "Simulierte Live-Telemetrie (Leitstelle)"
     )
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Active Trains / Züge", "1,042", "+4 since 09:00")
-    m2.metric("Knuffingen Flights", "498 / day", "On schedule")
-    m3.metric("Carsystem Low Battery", "7 vehicles", "-2 charging", delta_color="inverse")
-    m4.metric("Day/Night Cycle", "Dusk (19:45)", "Night in 4 min")
+    m1, m2, m3, m4, m5 = st.columns(5)
+    m1.metric("Active Trains", "1,042", "+4 since 09:00")
+    m2.metric("Airport Flights", "498 / day", "On schedule")
+    m3.metric("Low Battery Cars", "7", "-2 charging", delta_color="inverse")
+    m4.metric("Humidity (Wood)", "44%", "Optimal 40–50%")
+    m5.metric("Lighting Phase", phase_icon, phase_en.split(" ")[0])
 
     # Simulated live incident table
     incident_df = pd.DataFrame([
         {"Unit": "ICE 508", "Section": "Hamburg", "Status": "Delayed +2m", "Detail": "Track switch #42 sensor recalibrating"},
         {"Unit": "Fire Engine #3", "Section": "Knuffingen", "Status": "Charging", "Detail": "Battery at 18% — docked at station"},
         {"Unit": "Lufthansa A380", "Section": "Knuffingen Airport", "Status": "Push-back", "Detail": "Cleared for runway takeoff cycle"},
-        {"Unit": "Matterhorn Exp", "Section": "Switzerland", "Status": "Nominal", "Detail": "Climbing north helix at steady load"},
+        {"Unit": "Humidity Sensor H-04", "Section": "Switzerland", "Status": "Watch", "Detail": "48% RH — monitoring wooden baseplate stability"},
     ])
     st.dataframe(incident_df, use_container_width=True, hide_index=True)
 
+    # Upgrade #3: Push-Button Popularity & Maintenance Predictor
+    st.markdown("---")
+    st.subheader(
+        "🔘 Push-Button Wear & Popularity Predictor"
+        if not is_de
+        else "🔘 Knopfdruck-Auslastung & Wartungsprognose"
+    )
+    pb_col1, pb_col2 = st.columns([1.2, 1])
+    with pb_col1:
+        chart_df = PUSH_BUTTON_DATA.set_index("Button")[["Presses Today"]]
+        st.bar_chart(chart_df, color="#D97706")
+    with pb_col2:
+        st.dataframe(PUSH_BUTTON_DATA[["Button", "Presses Today", "Health"]], use_container_width=True, hide_index=True)
+        st.caption(
+            "Buttons flagged **Inspect Soon** can be scheduled for contact cleaning after closing; "
+            "**Hidden Gems** feed directly into Tab 1's *Secret Mission* button to balance visitor traffic."
+            if not is_de
+            else "**Inspect Soon** wird nach Schließung gewartet; **Hidden Gems** werden in Tab 1 als *Geheime Mission* vorgeschlagen."
+        )
+
+    st.markdown("---")
     user_q = st.text_input(
         "Ask the Control-Room Copilot:" if not is_de else "Frage den Leitstellen-Copilot:",
-        placeholder="e.g., Why is ICE 508 delayed? / Which cars need battery swaps tonight?",
+        placeholder="e.g., Why is ICE 508 delayed? / Which push buttons need maintenance?",
     )
     if user_q:
         if is_operator:
             fb = (
                 f"**[Operator Diagnostic]** Query: *{user_q}*\n\n"
-                "• **ICE 508 (Hamburg):** Track switch #42 reported a brief reed-contact bounce. Auto-retry cleared; +2 min headway recovery active.\n"
-                "• **Carsystem Maintenance:** 7 vehicles flagged below 20% NiMH threshold; routed to charging bays during tonight's shutdown."
+                "• **ICE 508 (Hamburg):** Track switch #42 reported a brief reed-contact bounce. Auto-retry cleared; +2 min headway recovery.\n"
+                "• **Humidity (H-04):** 48% RH in Switzerland wing — within safe wooden-plate threshold.\n"
+                "• **Push-Button Maint.:** *Airport Fire Brigade* hit 1,240 presses today — queued for evening microswitch check."
             )
         else:
             fb = (
                 f"**[Visitor-Friendly Explanation]**\n\n"
-                "Right now, our miniature engineers noticed a tiny switch near Hamburg needed a quick check—just like a real railway! "
-                "The red fire truck in Knuffingen is taking a quick nap on its charger so it stays fast for tomorrow's visitors."
+                "Our miniature engineers checked a tiny track switch near Hamburg—just like on a real railway! "
+                "We also watch room humidity so the wooden mountains stay perfectly snug, and our Airport Fire Brigade button "
+                "is the most popular button in the whole building today."
             )
         prompt_ctrl = (
             f"You are an AI assistant in Miniatur Wunderland's control room. "
             f"Mode: {'Technical operator log' if is_operator else 'Warm, kid-friendly museum kiosk explanation'}. "
             f"Language: {'German' if is_de else 'English'}. "
-            f"Live data: ICE 508 delayed 2m at Hamburg switch #42; Fire Engine #3 battery 18% charging; "
-            f"Lufthansa A380 pushing back; 7 cars scheduled for battery swaps tonight. "
-            f"Answer this question concisely: {user_q}"
+            f"Live data: ICE 508 delayed 2m at Hamburg switch #42; Fire Engine #3 battery 18%; "
+            f"Humidity H-04 48% RH (optimal 40-50% for wood baseplates); Airport Fire Brigade button 1,240 presses (Inspect Soon); "
+            f"Atacama Rain Sensor 48 presses (Hidden Gem). Answer concisely: {user_q}"
         )
         st.markdown(f'<div class="card">{generate_ai_text(prompt_ctrl, fb)}</div>', unsafe_allow_html=True)
 
@@ -329,14 +415,75 @@ with tab3:
             for line in route_lines:
                 st.markdown(line)
             st.caption(
-                "Tip: Arrive at **Knuffingen Airport** right as the night cycle hits (~every 15 min) for the illuminated runway takeoff!"
-                if not is_de
-                else "Tipp: Plane **Knuffingen Airport** passend zum Nachtzyklus (~alle 15 Min.) für beleuchtete Starts ein!"
+                f"Tip: Arrive at **Knuffingen Airport** in ~{mins_to_night} min right as the next night cycle starts!"
+                if (not is_de and mins_to_night > 0)
+                else "Tip: **Night Mode is live right now** — head straight to Knuffingen Airport for illuminated takeoffs!"
             )
+
+# ============================= TAB 4: ARCHITECTURE ==========================
+with tab4:
+    st.subheader(
+        "Additive AI Architecture — Respecting Existing Wunderland Systems"
+        if not is_de
+        else "Additive KI-Architektur – Nahtlose Integration in bestehende Systeme"
+    )
+    st.write(
+        "This prototype is intentionally designed as a **read-only, non-intrusive intelligence layer** "
+        "that enhances visitor joy and operator clarity **without touching or replacing** safety-critical model control loops."
+        if not is_de
+        else "Dieser Prototyp ist bewusst als **lesende, nicht-invasive KI-Schicht** konzipiert, die Besucherfreude und "
+             "Übersicht verbessert, **ohne kritische Steuerungskreisläufe anzutasten**."
+    )
+
+    a1, a2, a3 = st.columns(3)
+    with a1:
+        st.markdown("""
+        <div class="arch-box">
+            <h4>1. Existing Layer (Untouched)</h4>
+            <ul>
+                <li>Custom <strong>Delphi control software</strong> & binary protocols</li>
+                <li>Train blocks, Carsystem & push-button triggers</li>
+                <li>Climate & <strong>humidity sensors</strong> (wooden baseplate protection)</li>
+                <li>Central 15-min day/night lighting scheduler</li>
+            </ul>
+        </div>
+        """, unsafe_allow_html=True)
+    with a2:
+        st.markdown("""
+        <div class="arch-box">
+            <h4>2. Read-Only Event Bridge</h4>
+            <ul>
+                <li>Lightweight JSON / MQTT event mirror (zero write access to tracks)</li>
+                <li>Aggregates push-button press counts & battery alerts</li>
+                <li>Logs anonymous room density & cycle phase timestamps</li>
+                <li>Enforces local rate-limiting & offline fallback</li>
+            </ul>
+        </div>
+        """, unsafe_allow_html=True)
+    with a3:
+        st.markdown("""
+        <div class="arch-box">
+            <h4>3. AI & Experience Layer</h4>
+            <ul>
+                <li><strong>Visitor App / QR:</strong> Short, multilingual clues & secret missions</li>
+                <li><strong>Control-Room Kiosk:</strong> Translates logs into plain explanations</li>
+                <li><strong>Maintenance Predictor:</strong> Flags high-wear switches & buttons</li>
+                <li><strong>Gemini 2.5 Flash</strong> (swappable for local/offline LLM)</li>
+            </ul>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.info(
+        "💡 **Why this approach fits Wunderland:** Keeps physical craftsmanship and real-time control deterministic "
+        "and rock-solid, while turning everyday telemetry (button presses, lighting cycles, humidity, delays) into "
+        "delightful storytelling and faster diagnostics."
+        if not is_de
+        else "💡 **Warum das zum Wunderland passt:** Die echte Steuerung bleibt stabil und deterministisch, während "
+             "Betriebsdaten (Knopfdrücke, Lichtzyklus, Luftfeuchtigkeit, Störungen) spielerisch für Besucher und Team nutzbar werden."
+    )
 
 # Footer
 st.divider()
 st.caption(
-    "Concept note: Designed as an additive, non-intrusive AI layer respecting Wunderland's craftsmanship and "
-    "existing control software/push-button ecosystem."
+    "Concept prototype designed for Miniatur Wunderland Hamburg — Digitalization, AI & New Technology."
 )
